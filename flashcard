@@ -1,0 +1,2014 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>flashcard thingy</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Canvas Confetti for celebrations -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            200: '#c7d2fe',
+                            300: '#a5b4fc',
+                            400: '#818cf8',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            800: '#3730a3',
+                            900: '#312e81',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom 3D Card Flip & Animations */
+        .perspective-1000 {
+            perspective: 1200px;
+        }
+        .transform-style-3d {
+            transform-style: preserve-3d;
+            transition: transform 0.55s cubic-bezier(0.23, 1, 0.32, 1);
+        }
+        .backface-hidden {
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+        .rotate-y-180 {
+            transform: rotateY(180deg);
+        }
+        /* Subtle shake animation for wrong answers/matches */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .animate-shake {
+            animation: shake 0.35s ease-in-out;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.7);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 selection:bg-brand-500 selection:text-white">
+
+    <!-- ==================== TOP NAVIGATION BAR ==================== -->
+    <header class="sticky top-0 z-40 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            
+            <!-- Brand Logo -->
+            <div class="flex items-center gap-2.5 cursor-pointer group" onclick="app.navigate('dashboard')">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-purple-600 flex items-center justify-center text-white shadow-md shadow-brand-500/25 group-hover:scale-105 transition-transform">
+                    <i data-lucide="layers" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <span class="font-extrabold text-lg tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-brand-600 to-purple-600 dark:from-brand-400 dark:to-purple-400">Flashcard</span>
+                    <span class="hidden sm:inline-block ml-1.5 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-brand-100 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300">Pro Max Ultra Ultimate</span>
+                </div>
+            </div>
+
+            <!-- Global Search Bar (Desktop) -->
+            <div class="hidden md:flex items-center flex-1 max-w-md mx-4 relative">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none"></i>
+                <input type="text" id="global-search-input" placeholder="Search decks, cards, or tags..." 
+                    oninput="app.handleGlobalSearch(this.value)"
+                    class="w-full pl-10 pr-8 py-1.5 text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition-all">
+                <button id="clear-search-btn" onclick="app.clearSearch()" class="hidden absolute right-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+            </div>
+
+            <!-- Right Widgets: Pomodoro, Streak, XP, Theme -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                
+                <!-- Pomodoro Focus Mini-Widget -->
+                <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 rounded-xl px-2.5 py-1 text-xs font-medium">
+                    <button onclick="pomodoro.toggle()" id="pomo-toggle-btn" title="Start/Pause Pomodoro Timer" class="text-rose-500 hover:text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                        <i data-lucide="timer" class="w-3.5 h-3.5"></i>
+                        <span id="pomo-display" class="font-mono font-semibold text-slate-700 dark:text-slate-200">25:00</span>
+                    </button>
+                    <button onclick="pomodoro.switchMode()" id="pomo-mode-badge" title="Switch Focus / Break" class="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 hover:opacity-80 transition">
+                        Focus
+                    </button>
+                    <button onclick="pomodoro.reset()" title="Reset Timer" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 ml-0.5">
+                        <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                    </button>
+                </div>
+
+                <!-- Daily Streak -->
+                <div title="Daily Study Streak" class="flex items-center gap-1 bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-800/60 text-amber-600 dark:text-amber-400 px-2.5 py-1 rounded-xl text-xs font-bold">
+                    <i data-lucide="flame" class="w-3.5 h-3.5 fill-amber-500 text-amber-500"></i>
+                    <span id="header-streak">1</span>
+                </div>
+
+                <!-- XP & Level Pill -->
+                <div title="Your Study Level & XP" class="hidden sm:flex items-center gap-2 bg-brand-50 dark:bg-brand-950/60 border border-brand-200/70 dark:border-brand-800/60 px-2.5 py-1 rounded-xl text-xs">
+                    <span class="font-bold text-brand-700 dark:text-brand-300">Lvl <span id="header-level">1</span></span>
+                    <div class="w-14 h-1.5 bg-brand-200 dark:bg-brand-900 rounded-full overflow-hidden">
+                        <div id="header-xp-bar" class="h-full bg-brand-600 dark:bg-brand-400 rounded-full transition-all duration-300" style="width: 20%"></div>
+                    </div>
+                    <span id="header-xp-text" class="font-mono text-[10px] text-brand-600 dark:text-brand-400">0 XP</span>
+                </div>
+
+                <!-- Dark/Light Theme Toggle -->
+                <button onclick="app.toggleTheme()" aria-label="Toggle Theme" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+                    <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+                    <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== MAIN CONTENT AREA ==================== -->
+    <main id="app-main" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <!-- Dynamic views injected here -->
+    </main>
+
+    <!-- ==================== MODALS ==================== -->
+
+    <!-- 1. Create / Edit Deck Modal -->
+    <div id="deck-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl transform transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="deck-modal-title" class="text-lg font-bold">Create New Deck</h3>
+                <button onclick="modals.close('deck-modal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="deck-form" onsubmit="app.saveDeck(event)" class="space-y-4">
+                <input type="hidden" id="deck-form-id">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Deck Title *</label>
+                    <input type="text" id="deck-form-title" required placeholder="e.g., Japanese N5 Kanji" 
+                        class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-brand-500 focus:outline-none text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Description</label>
+                    <textarea id="deck-form-desc" rows="2" placeholder="Brief summary of what you're learning..." 
+                        class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-brand-500 focus:outline-none text-sm"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Color Theme</label>
+                        <select id="deck-form-color" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-brand-500 focus:outline-none text-sm">
+                            <option value="indigo">Indigo</option>
+                            <option value="emerald">Emerald</option>
+                            <option value="rose">Rose</option>
+                            <option value="amber">Amber</option>
+                            <option value="cyan">Cyan</option>
+                            <option value="purple">Purple</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Icon / Emoji</label>
+                        <select id="deck-form-icon" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-brand-500 focus:outline-none text-sm">
+                            <option value="📚">📚 Books</option>
+                            <option value="🇪🇸">🇪🇸 Language</option>
+                            <option value="💻">💻 Code & Tech</option>
+                            <option value="🧬">🧬 Science</option>
+                            <option value="🧠">🧠 Psychology</option>
+                            <option value="🏛️">🏛️ History</option>
+                            <option value="📐">📐 Math</option>
+                            <option value="⚡">⚡ Quick Facts</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="modals.close('deck-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/20 transition">Save Deck</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. Add / Edit Card Modal -->
+    <div id="card-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="card-modal-title" class="text-lg font-bold">Add Flashcard</h3>
+                <button onclick="modals.close('card-modal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="card-form" onsubmit="app.saveCard(event)" class="space-y-4">
+                <input type="hidden" id="card-form-id">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Front (Term / Question) *</label>
+                    <textarea id="card-form-front" required rows="2" placeholder="Enter term or prompt..." 
+                        class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-brand-500 focus:outline-none text-sm"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Back (Definition / Answer) *</label>
+                    <textarea id="card-form-back" required rows="3" placeholder="Enter definition or explanation..." 
+                        class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-brand-500 focus:outline-none text-sm"></textarea>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Hint / Mnemonic (Optional)</label>
+                        <input type="text" id="card-form-hint" placeholder="Memory hook or clue..." 
+                            class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-brand-500 focus:outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Tags (Comma-separated)</label>
+                        <input type="text" id="card-form-tags" placeholder="e.g., verb, chapter-1" 
+                            class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-brand-500 focus:outline-none text-sm">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="modals.close('card-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/20 transition">Save Card</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. Bulk Import / Export Modal -->
+    <div id="import-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-xl w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold">Bulk Import Cards (Quizlet Style)</h3>
+                <button onclick="modals.close('import-modal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">
+                Paste your data below. Separate <strong>Term</strong> and <strong>Definition</strong> with a <strong>Tab</strong>, <strong>Comma</strong>, or <strong>Semicolon</strong>, and put each card on a new line.
+            </p>
+            <textarea id="bulk-import-text" rows="7" placeholder="Photosynthesis&#9;Process plants use to convert light into energy&#10;Mitosis&#9;Cell division resulting in two identical daughter cells&#10;Osmosis&#9;Diffusion of water across a semipermeable membrane"
+                class="w-full p-3.5 rounded-xl font-mono text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:border-brand-500 focus:outline-none mb-3"></textarea>
+            <div class="flex items-center justify-between">
+                <span id="import-preview-count" class="text-xs font-medium text-brand-600 dark:text-brand-400">0 valid cards detected</span>
+                <div class="flex gap-2">
+                    <button type="button" onclick="modals.close('import-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Cancel</button>
+                    <button type="button" onclick="app.processBulkImport()" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-md">Import Cards</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Confirm Action Modal (Replaces native confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-3">
+                <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+            </div>
+            <h3 id="confirm-modal-title" class="text-lg font-bold mb-1">Are you sure?</h3>
+            <p id="confirm-modal-msg" class="text-sm text-slate-500 dark:text-slate-400 mb-5">This action cannot be undone.</p>
+            <div class="flex justify-end gap-2">
+                <button onclick="modals.close('confirm-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Cancel</button>
+                <button id="confirm-modal-btn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
+    <script>
+        /**
+         * ============================================================================
+         *  ★ HARDCODED QUESTION SET (EDIT YOUR BUILT-IN FLASHCARDS RIGHT HERE!) ★
+         * ============================================================================
+         *  Any changes you make to `HARDCODED_DECK` below will automatically update
+         *  in the app on reload while keeping your spaced-repetition progress intact!
+         *  Format for each card:
+         *    { term: "Question or Term", definition: "Answer or Definition", hint: "Optional clue", tags: ["optional"] }
+         */
+        const HARDCODED_DECK = {
+            id: 'built-in-hardcoded-deck',
+            title: 'Core General Knowledge & Science',
+            description: 'Built-in study deck configured directly in the source code. Edit HARDCODED_DECK in index.html anytime!',
+            color: 'cyan', // Options: 'indigo' | 'emerald' | 'rose' | 'amber' | 'cyan' | 'purple'
+            icon: '⚡',
+            cards: [
+                {
+                    term: 'What is the powerhouse of the cell?',
+                    definition: 'Mitochondria — generates most of the chemical energy (ATP) needed to power biochemical reactions.',
+                    hint: 'Produces ATP through cellular respiration',
+                    tags: ['biology', 'cells']
+                },
+                {
+                    term: 'Speed of Light in a Vacuum (c)',
+                    definition: 'Approximately 299,792,458 meters per second (3.00 × 10⁸ m/s).',
+                    hint: 'Universal physical constant in E = mc²',
+                    tags: ['physics']
+                },
+                {
+                    term: 'Photosynthesis Equation (Reactants → Products)',
+                    definition: '6CO₂ + 6H₂O + Light Energy → C₆H₁₂O₆ (Glucose) + 6O₂',
+                    hint: 'Carbon dioxide + water yields glucose + oxygen',
+                    tags: ['biology', 'chemistry']
+                },
+                {
+                    term: 'Newton’s Second Law of Motion',
+                    definition: 'Force equals mass times acceleration (F = ma).',
+                    hint: 'Relates net force, mass, and acceleration',
+                    tags: ['physics']
+                },
+                {
+                    term: 'What does HTTP stand for?',
+                    definition: 'HyperText Transfer Protocol — the foundation of data communication on the World Wide Web.',
+                    hint: 'Application-layer protocol for web browsers',
+                    tags: ['computing']
+                },
+                {
+                    term: 'O(log n) Time Complexity',
+                    definition: 'Logarithmic time — the algorithm halves the remaining search space on each step (e.g., Binary Search).',
+                    hint: 'Doubling input size only adds 1 extra step',
+                    tags: ['algorithms']
+                }
+            ]
+        };
+
+        /**
+         * Utility: Sound Synthesizer using Web Audio API (Zero external audio files needed)
+         */
+        const soundFX = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+            },
+            playTone(freq, type = 'sine', duration = 0.15, vol = 0.1) {
+                try {
+                    this.init();
+                    if (!this.ctx) return;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) { /* Ignore audio policy blocks */ }
+            },
+            success() {
+                this.playTone(587.33, 'sine', 0.12, 0.12); // D5
+                setTimeout(() => this.playTone(880, 'sine', 0.22, 0.12), 90); // A5
+            },
+            error() {
+                this.playTone(220, 'triangle', 0.2, 0.12);
+            },
+            flip() {
+                this.playTone(420, 'sine', 0.06, 0.05);
+            },
+            chime() {
+                this.playTone(523.25, 'sine', 0.3, 0.15);
+                setTimeout(() => this.playTone(659.25, 'sine', 0.3, 0.15), 150);
+                setTimeout(() => this.playTone(783.99, 'sine', 0.5, 0.15), 300);
+            }
+        };
+
+        /**
+         * Utility: Text-to-Speech (Web Speech API)
+         */
+        function speakText(text, event) {
+            if (event) event.stopPropagation();
+            if (!('speechSynthesis' in window)) {
+                ui.toast('Text-to-speech not supported in this browser.', 'error');
+                return;
+            }
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 0.95;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        /**
+         * Utility: Levenshtein Distance for Smart Fuzzy Answer Checking
+         */
+        function calculateSimilarity(str1, str2) {
+            const s1 = str1.trim().toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "");
+            const s2 = str2.trim().toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "");
+            if (s1 === s2) return 1.0;
+            if (!s1.length || !s2.length) return 0.0;
+
+            const matrix = Array.from({ length: s1.length + 1 }, () => []);
+            for (let i = 0; i <= s1.length; i++) matrix[i][0] = i;
+            for (let j = 0; j <= s2.length; j++) matrix[0][j] = j;
+
+            for (let i = 1; i <= s1.length; i++) {
+                for (let j = 1; j <= s2.length; j++) {
+                    const cost = s1[i - 1] === s2[j - 1] ? 0 : 1;
+                    matrix[i][j] = Math.min(
+                        matrix[i - 1][j] + 1,
+                        matrix[i][j - 1] + 1,
+                        matrix[i - 1][j - 1] + cost
+                    );
+                }
+            }
+            const maxLen = Math.max(s1.length, s2.length);
+            return (maxLen - matrix[s1.length][s2.length]) / maxLen;
+        }
+
+        /**
+         * Anki-inspired SM-2 Spaced Repetition Algorithm
+         * Ratings: 1 = Again, 2 = Hard, 3 = Good, 4 = Easy
+         */
+        const sm2 = {
+            calculate(card, rating) {
+                let reps = card.reps || 0;
+                let interval = card.interval || 0; // in days
+                let ease = card.ease || 2.5;
+                let status = card.status || 'new'; // 'new' | 'learning' | 'mastered'
+
+                if (rating === 1) {
+                    // Again: reset repetitions
+                    reps = 0;
+                    interval = 0; // Due immediately / <1 min
+                    ease = Math.max(1.3, ease - 0.2);
+                    status = 'learning';
+                } else {
+                    if (reps === 0) {
+                        interval = rating === 2 ? 0.5 : (rating === 3 ? 1 : 4);
+                    } else if (reps === 1) {
+                        interval = rating === 2 ? 1.2 : (rating === 3 ? 6 : 8);
+                    } else {
+                        const mult = rating === 2 ? 1.2 : (rating === 3 ? ease : ease * 1.3);
+                        interval = Math.round(interval * mult * 10) / 10;
+                    }
+                    reps += 1;
+                    ease = Math.max(1.3, ease + (0.1 - (4 - rating) * (0.08 + (4 - rating) * 0.02)));
+                    status = interval >= 6 ? 'mastered' : 'learning';
+                }
+
+                const nextReview = Date.now() + interval * 24 * 60 * 60 * 1000;
+                return { reps, interval, ease, status, nextReview };
+            },
+            previewInterval(card, rating) {
+                if (rating === 1) return '< 1m';
+                const res = this.calculate(card, rating);
+                if (res.interval < 1) return Math.round(res.interval * 24) + 'h';
+                if (res.interval === 1) return '1d';
+                return Math.round(res.interval) + 'd';
+            }
+        };
+
+        /**
+         * Built-in Pomodoro Focus Timer Controller
+         */
+        const pomodoro = {
+            mode: 'focus', // 'focus' | 'break'
+            focusSeconds: 25 * 60,
+            breakSeconds: 5 * 60,
+            remaining: 25 * 60,
+            running: false,
+            intervalId: null,
+
+            toggle() {
+                if (this.running) {
+                    this.pause();
+                } else {
+                    this.start();
+                }
+            },
+            start() {
+                if (this.running) return;
+                this.running = true;
+                soundFX.init();
+                this.intervalId = setInterval(() => {
+                    if (this.remaining > 0) {
+                        this.remaining -= 1;
+                        this.updateDisplay();
+                    } else {
+                        this.pause();
+                        soundFX.chime();
+                        ui.toast(this.mode === 'focus' ? 'Focus session complete! Take a break.' : 'Break over! Ready to focus.', 'success');
+                        this.switchMode();
+                    }
+                }, 1000);
+                this.updateDisplay();
+            },
+            pause() {
+                this.running = false;
+                if (this.intervalId) {
+                    clearInterval(this.intervalId);
+                    this.intervalId = null;
+                }
+                this.updateDisplay();
+            },
+            reset() {
+                this.pause();
+                this.remaining = this.mode === 'focus' ? this.focusSeconds : this.breakSeconds;
+                this.updateDisplay();
+            },
+            switchMode() {
+                this.pause();
+                this.mode = this.mode === 'focus' ? 'break' : 'focus';
+                this.remaining = this.mode === 'focus' ? this.focusSeconds : this.breakSeconds;
+                this.updateDisplay();
+            },
+            updateDisplay() {
+                const mins = String(Math.floor(this.remaining / 60)).padStart(2, '0');
+                const secs = String(this.remaining % 60).padStart(2, '0');
+                const disp = document.getElementById('pomo-display');
+                const badge = document.getElementById('pomo-mode-badge');
+                if (disp) disp.textContent = `${mins}:${secs}`;
+                if (badge) {
+                    badge.textContent = this.mode === 'focus' ? (this.running ? 'Focusing' : 'Focus') : 'Break';
+                }
+            }
+        };
+
+        /**
+         * Modal Helper Controller
+         */
+        const modals = {
+            open(id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.classList.remove('hidden');
+                el.classList.add('flex');
+                lucide.createIcons();
+            },
+            close(id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.classList.add('hidden');
+                el.classList.remove('flex');
+            }
+        };
+
+        /**
+         * UI Helpers (Toasts & Deck Color Palette)
+         */
+        const ui = {
+            toastTimer: null,
+            toast(message, type = 'info') {
+                const container = document.getElementById('toast-container');
+                if (!container) return;
+                const colors = {
+                    success: 'bg-emerald-600 text-white',
+                    error: 'bg-rose-600 text-white',
+                    info: 'bg-slate-900 dark:bg-slate-800 text-white border border-slate-700'
+                };
+                const el = document.createElement('div');
+                el.className = `px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transition-all ${colors[type] || colors.info}`;
+                el.textContent = message;
+                container.innerHTML = '';
+                container.appendChild(el);
+                if (this.toastTimer) clearTimeout(this.toastTimer);
+                this.toastTimer = setTimeout(() => {
+                    el.remove();
+                }, 2800);
+            },
+            getColorClasses(color) {
+                const map = {
+                    indigo: { bg: 'bg-indigo-50 dark:bg-indigo-950/50', border: 'border-indigo-200 dark:border-indigo-800', text: 'text-indigo-600 dark:text-indigo-400', bar: 'bg-indigo-500' },
+                    emerald: { bg: 'bg-emerald-50 dark:bg-emerald-950/50', border: 'border-emerald-200 dark:border-emerald-800', text: 'text-emerald-600 dark:text-emerald-400', bar: 'bg-emerald-500' },
+                    rose: { bg: 'bg-rose-50 dark:bg-rose-950/50', border: 'border-rose-200 dark:border-rose-800', text: 'text-rose-600 dark:text-rose-400', bar: 'bg-rose-500' },
+                    amber: { bg: 'bg-amber-50 dark:bg-amber-950/50', border: 'border-amber-200 dark:border-amber-800', text: 'text-amber-600 dark:text-amber-400', bar: 'bg-amber-500' },
+                    cyan: { bg: 'bg-cyan-50 dark:bg-cyan-950/50', border: 'border-cyan-200 dark:border-cyan-800', text: 'text-cyan-600 dark:text-cyan-400', bar: 'bg-cyan-500' },
+                    purple: { bg: 'bg-purple-50 dark:bg-purple-950/50', border: 'border-purple-200 dark:border-purple-800', text: 'text-purple-600 dark:text-purple-400', bar: 'bg-purple-500' }
+                };
+                return map[color] || map.indigo;
+            }
+        };
+
+        /**
+         * Main Application State & Controller
+         */
+        const app = {
+            state: {
+                view: 'dashboard', // 'dashboard' | 'deck' | 'flip' | 'write' | 'match'
+                activeDeckId: null,
+                decks: [],
+                searchQuery: '',
+                cardFilter: 'all',
+                theme: 'light',
+                stats: {
+                    xp: 0,
+                    streak: 1,
+                    reviewedToday: 0,
+                    dailyGoal: 20,
+                    lastStudyDate: new Date().toDateString()
+                },
+                studyQueue: [],
+                studyIndex: 0,
+                isFlipped: false,
+                showHint: false,
+                shuffled: false,
+                onlyDue: false,
+                writeUserAnswer: '',
+                writeSubmitted: false,
+                writeSimilarity: 0,
+                writeCorrectCount: 0,
+                matchState: {
+                    tiles: [],
+                    selected: null,
+                    matchedIds: new Set(),
+                    combo: 0,
+                    mistakes: 0,
+                    elapsedSeconds: '0.0',
+                    penaltyMs: 0,
+                    startTime: 0,
+                    rafId: null,
+                    running: false
+                }
+            },
+
+            init() {
+                this.loadStorage();
+                this.syncHardcodedDeck();
+                this.applyTheme();
+                this.updateHeaderStats();
+                pomodoro.updateDisplay();
+                this.bindKeyboardShortcuts();
+                this.bindBulkImportCounter();
+                this.render();
+            },
+
+            syncHardcodedDeck() {
+                if (typeof HARDCODED_DECK === 'undefined' || !HARDCODED_DECK) return;
+                const existingIndex = this.state.decks.findIndex(d => d.id === HARDCODED_DECK.id);
+                const existingDeck = existingIndex >= 0 ? this.state.decks[existingIndex] : null;
+                const existingCardsByIndex = existingDeck ? existingDeck.cards : [];
+
+                const syncedCards = (HARDCODED_DECK.cards || []).map((item, idx) => {
+                    const prevCard = existingCardsByIndex.find(c => c.id === `${HARDCODED_DECK.id}-card-${idx}`);
+                    return {
+                        id: `${HARDCODED_DECK.id}-card-${idx}`,
+                        front: item.term,
+                        back: item.definition,
+                        hint: item.hint || '',
+                        tags: item.tags || [],
+                        reps: prevCard ? prevCard.reps : 0,
+                        interval: prevCard ? prevCard.interval : 0,
+                        ease: prevCard ? prevCard.ease : 2.5,
+                        status: prevCard ? prevCard.status : 'new',
+                        nextReview: prevCard ? prevCard.nextReview : 0
+                    };
+                });
+
+                const builtInDeck = {
+                    id: HARDCODED_DECK.id,
+                    title: HARDCODED_DECK.title,
+                    description: HARDCODED_DECK.description,
+                    color: HARDCODED_DECK.color || 'cyan',
+                    icon: HARDCODED_DECK.icon || '⚡',
+                    isBuiltIn: true,
+                    bestMatchTime: existingDeck ? existingDeck.bestMatchTime : null,
+                    cards: syncedCards
+                };
+
+                if (existingIndex >= 0) {
+                    this.state.decks[existingIndex] = builtInDeck;
+                } else {
+                    this.state.decks.unshift(builtInDeck);
+                }
+                this.saveStorage();
+            },
+
+            loadStorage() {
+                try {
+                    const saved = localStorage.getItem('memoflow_data_v1');
+                    if (saved) {
+                        const parsed = JSON.parse(saved);
+                        this.state.decks = parsed.decks || [];
+                        this.state.stats = { ...this.state.stats, ...(parsed.stats || {}) };
+                        this.state.theme = parsed.theme || 'light';
+
+                        // Daily Streak & Reset Logic
+                        const today = new Date().toDateString();
+                        if (this.state.stats.lastStudyDate !== today) {
+                            const yesterday = new Date(Date.now() - 86400000).toDateString();
+                            if (this.state.stats.lastStudyDate !== yesterday) {
+                                this.state.stats.streak = 0;
+                            }
+                            this.state.stats.reviewedToday = 0;
+                        }
+                    } else {
+                        this.state.decks = [];
+                        this.saveStorage();
+                    }
+                } catch (e) {
+                    this.state.decks = [];
+                }
+            },
+
+            saveStorage() {
+                try {
+                    const serializableDecks = this.state.decks.map(d => ({
+                        ...d,
+                        cards: (d.cards || []).map(c => ({ ...c }))
+                    }));
+                    localStorage.setItem('memoflow_data_v1', JSON.stringify({
+                        decks: serializableDecks,
+                        stats: this.state.stats,
+                        theme: this.state.theme
+                    }));
+                } catch (e) {
+                    ui.toast('Could not save progress to browser storage.', 'error');
+                }
+            },
+
+            applyTheme() {
+                const root = document.documentElement;
+                if (this.state.theme === 'dark') {
+                    root.classList.add('dark');
+                } else {
+                    root.classList.remove('dark');
+                }
+            },
+
+            toggleTheme() {
+                this.state.theme = this.state.theme === 'light' ? 'dark' : 'light';
+                this.applyTheme();
+                this.saveStorage();
+            },
+
+            awardXP(amount) {
+                const prevLevel = Math.floor(this.state.stats.xp / 100) + 1;
+                this.state.stats.xp += amount;
+                this.state.stats.reviewedToday += 1;
+                this.state.stats.lastStudyDate = new Date().toDateString();
+                if (this.state.stats.streak === 0) this.state.stats.streak = 1;
+
+                const newLevel = Math.floor(this.state.stats.xp / 100) + 1;
+                this.updateHeaderStats();
+                this.saveStorage();
+
+                if (newLevel > prevLevel) {
+                    soundFX.chime();
+                    if (typeof confetti === 'function') {
+                        confetti({ particleCount: 70, spread: 65, origin: { y: 0.65 } });
+                    }
+                    ui.toast(`Level Up! You reached Level ${newLevel}!`, 'success');
+                }
+            },
+
+            updateHeaderStats() {
+                const xp = this.state.stats.xp;
+                const level = Math.floor(xp / 100) + 1;
+                const xpInLevel = xp % 100;
+                const streakEl = document.getElementById('header-streak');
+                const lvlEl = document.getElementById('header-level');
+                const barEl = document.getElementById('header-xp-bar');
+                const txtEl = document.getElementById('header-xp-text');
+
+                if (streakEl) streakEl.textContent = this.state.stats.streak;
+                if (lvlEl) lvlEl.textContent = level;
+                if (barEl) barEl.style.width = `${xpInLevel}%`;
+                if (txtEl) txtEl.textContent = `${xp} XP`;
+            },
+
+            navigate(view, deckId = null) {
+                this.stopMatchTimer();
+                this.state.view = view;
+                if (deckId) {
+                    this.state.activeDeckId = deckId;
+                    this.state.cardFilter = 'all';
+                }
+                this.render();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            },
+
+            getActiveDeck() {
+                return this.state.decks.find(d => d.id === this.state.activeDeckId) || null;
+            },
+
+            handleGlobalSearch(val) {
+                this.state.searchQuery = (val || '').trim().toLowerCase();
+                const desktopInput = document.getElementById('global-search-input');
+                const clearBtn = document.getElementById('clear-search-btn');
+                if (desktopInput && desktopInput.value !== val) desktopInput.value = val;
+                if (clearBtn) clearBtn.classList.toggle('hidden', !this.state.searchQuery);
+                this.render();
+            },
+
+            clearSearch() {
+                this.state.searchQuery = '';
+                const desktopInput = document.getElementById('global-search-input');
+                const clearBtn = document.getElementById('clear-search-btn');
+                if (desktopInput) desktopInput.value = '';
+                if (clearBtn) clearBtn.classList.add('hidden');
+                this.render();
+            },
+
+            bindKeyboardShortcuts() {
+                document.addEventListener('keydown', (e) => {
+                    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+                    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+                    if (this.state.view === 'flip') {
+                        if (e.code === 'Space') {
+                            e.preventDefault();
+                            this.flipCard();
+                        } else if (this.state.isFlipped && ['1', '2', '3', '4'].includes(e.key)) {
+                            this.rateCardSM2(Number(e.key));
+                        } else if (e.key.toLowerCase() === 'h') {
+                            this.toggleHint();
+                        } else if (e.key === 'ArrowRight') {
+                            this.nextStudyCard();
+                        } else if (e.key === 'ArrowLeft') {
+                            this.prevStudyCard();
+                        }
+                    }
+                });
+            },
+
+            bindBulkImportCounter() {
+                const ta = document.getElementById('bulk-import-text');
+                const counter = document.getElementById('import-preview-count');
+                if (!ta || !counter) return;
+                ta.addEventListener('input', () => {
+                    const parsed = this.parseBulkLines(ta.value);
+                    counter.textContent = `${parsed.length} valid ${parsed.length === 1 ? 'card' : 'cards'} detected`;
+                });
+            },
+
+            parseBulkLines(raw) {
+                return (raw || '')
+                    .split(/\r?\n/)
+                    .map(line => line.trim())
+                    .filter(Boolean)
+                    .map(line => {
+                        let parts = line.split('\t');
+                        if (parts.length < 2) parts = line.split(';');
+                        if (parts.length < 2) {
+                            const commaIdx = line.indexOf(',');
+                            if (commaIdx > -1) {
+                                parts = [line.slice(0, commaIdx), line.slice(commaIdx + 1)];
+                            }
+                        }
+                        if (parts.length >= 2) {
+                            const front = parts[0].trim();
+                            const back = parts.slice(1).join(' ').trim();
+                            if (front && back) return { front, back };
+                        }
+                        return null;
+                    })
+                    .filter(Boolean);
+            },
+
+            openCreateDeckModal() {
+                document.getElementById('deck-modal-title').textContent = 'Create New Deck';
+                document.getElementById('deck-form-id').value = '';
+                document.getElementById('deck-form-title').value = '';
+                document.getElementById('deck-form-desc').value = '';
+                document.getElementById('deck-form-color').value = 'indigo';
+                document.getElementById('deck-form-icon').value = '📚';
+                modals.open('deck-modal');
+            },
+
+            openEditDeckModal(deckId, event) {
+                if (event) event.stopPropagation();
+                const deck = this.state.decks.find(d => d.id === deckId);
+                if (!deck || deck.isBuiltIn) return;
+                document.getElementById('deck-modal-title').textContent = 'Edit Deck';
+                document.getElementById('deck-form-id').value = deck.id;
+                document.getElementById('deck-form-title').value = deck.title;
+                document.getElementById('deck-form-desc').value = deck.description || '';
+                document.getElementById('deck-form-color').value = deck.color || 'indigo';
+                document.getElementById('deck-form-icon').value = deck.icon || '📚';
+                modals.open('deck-modal');
+            },
+
+            saveDeck(e) {
+                e.preventDefault();
+                const id = document.getElementById('deck-form-id').value;
+                const title = document.getElementById('deck-form-title').value.trim();
+                const description = document.getElementById('deck-form-desc').value.trim();
+                const color = document.getElementById('deck-form-color').value;
+                const icon = document.getElementById('deck-form-icon').value;
+                if (!title) return;
+
+                if (id) {
+                    const deck = this.state.decks.find(d => d.id === id);
+                    if (deck && !deck.isBuiltIn) {
+                        deck.title = title;
+                        deck.description = description;
+                        deck.color = color;
+                        deck.icon = icon;
+                        ui.toast('Deck updated!', 'success');
+                    }
+                } else {
+                    this.state.decks.push({
+                        id: 'deck-' + Date.now(),
+                        title,
+                        description,
+                        color,
+                        icon,
+                        isBuiltIn: false,
+                        bestMatchTime: null,
+                        cards: []
+                    });
+                    ui.toast('New deck created!', 'success');
+                }
+
+                this.saveStorage();
+                modals.close('deck-modal');
+                this.render();
+            },
+
+            deleteDeck(deckId, event) {
+                if (event) event.stopPropagation();
+                const deck = this.state.decks.find(d => d.id === deckId);
+                if (!deck || deck.isBuiltIn) return;
+
+                document.getElementById('confirm-modal-title').textContent = 'Delete Deck?';
+                document.getElementById('confirm-modal-msg').textContent = `Are you sure you want to delete "${deck.title}" and all ${deck.cards.length} of its cards?`;
+                const confirmBtn = document.getElementById('confirm-modal-btn');
+                confirmBtn.onclick = () => {
+                    this.state.decks = this.state.decks.filter(d => d.id !== deckId);
+                    if (this.state.activeDeckId === deckId) {
+                        this.state.activeDeckId = null;
+                        this.state.view = 'dashboard';
+                    }
+                    this.saveStorage();
+                    modals.close('confirm-modal');
+                    this.render();
+                    ui.toast('Deck deleted.', 'info');
+                };
+                modals.open('confirm-modal');
+            },
+
+            openAddCardModal() {
+                const deck = this.getActiveDeck();
+                if (!deck || deck.isBuiltIn) return;
+                document.getElementById('card-modal-title').textContent = 'Add Flashcard';
+                document.getElementById('card-form-id').value = '';
+                document.getElementById('card-form-front').value = '';
+                document.getElementById('card-form-back').value = '';
+                document.getElementById('card-form-hint').value = '';
+                document.getElementById('card-form-tags').value = '';
+                modals.open('card-modal');
+            },
+
+            openEditCardModal(cardId) {
+                const deck = this.getActiveDeck();
+                if (!deck || deck.isBuiltIn) return;
+                const card = deck.cards.find(c => c.id === cardId);
+                if (!card) return;
+                document.getElementById('card-modal-title').textContent = 'Edit Flashcard';
+                document.getElementById('card-form-id').value = card.id;
+                document.getElementById('card-form-front').value = card.front;
+                document.getElementById('card-form-back').value = card.back;
+                document.getElementById('card-form-hint').value = card.hint || '';
+                document.getElementById('card-form-tags').value = (card.tags || []).join(', ');
+                modals.open('card-modal');
+            },
+
+            saveCard(e) {
+                e.preventDefault();
+                const deck = this.getActiveDeck();
+                if (!deck || deck.isBuiltIn) return;
+
+                const cardId = document.getElementById('card-form-id').value;
+                const front = document.getElementById('card-form-front').value.trim();
+                const back = document.getElementById('card-form-back').value.trim();
+                const hint = document.getElementById('card-form-hint').value.trim();
+                const tags = document.getElementById('card-form-tags').value
+                    .split(',')
+                    .map(t => t.trim().toLowerCase())
+                    .filter(Boolean);
+
+                if (!front || !back) return;
+
+                if (cardId) {
+                    const card = deck.cards.find(c => c.id === cardId);
+                    if (card) {
+                        card.front = front;
+                        card.back = back;
+                        card.hint = hint;
+                        card.tags = tags;
+                        ui.toast('Card updated!', 'success');
+                    }
+                } else {
+                    deck.cards.push({
+                        id: 'card-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                        front,
+                        back,
+                        hint,
+                        tags,
+                        reps: 0,
+                        interval: 0,
+                        ease: 2.5,
+                        status: 'new',
+                        nextReview: 0
+                    });
+                    ui.toast('Card added!', 'success');
+                }
+
+                this.saveStorage();
+                modals.close('card-modal');
+                this.render();
+            },
+
+            deleteCard(cardId) {
+                const deck = this.getActiveDeck();
+                if (!deck || deck.isBuiltIn) return;
+                deck.cards = deck.cards.filter(c => c.id !== cardId);
+                this.saveStorage();
+                this.render();
+                ui.toast('Card removed.', 'info');
+            },
+
+            openBulkImportModal() {
+                const deck = this.getActiveDeck();
+                if (!deck || deck.isBuiltIn) return;
+                document.getElementById('bulk-import-text').value = '';
+                document.getElementById('import-preview-count').textContent = '0 valid cards detected';
+                modals.open('import-modal');
+            },
+
+            processBulkImport() {
+                const deck = this.getActiveDeck();
+                if (!deck || deck.isBuiltIn) return;
+                const raw = document.getElementById('bulk-import-text').value;
+                const items = this.parseBulkLines(raw);
+                if (!items.length) {
+                    ui.toast('No valid term/definition pairs found.', 'error');
+                    return;
+                }
+                items.forEach((item, idx) => {
+                    deck.cards.push({
+                        id: 'card-' + Date.now() + '-' + idx,
+                        front: item.front,
+                        back: item.back,
+                        hint: '',
+                        tags: [],
+                        reps: 0,
+                        interval: 0,
+                        ease: 2.5,
+                        status: 'new',
+                        nextReview: 0
+                    });
+                });
+                this.saveStorage();
+                modals.close('import-modal');
+                this.render();
+                ui.toast(`Imported ${items.length} cards!`, 'success');
+            },
+
+            exportDeckJSON() {
+                const deck = this.getActiveDeck();
+                if (!deck) return;
+                const blob = new Blob([JSON.stringify(deck, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${deck.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                ui.toast('Deck exported as JSON!', 'success');
+            },
+
+            startFlipStudy(onlyDue) {
+                const deck = this.getActiveDeck();
+                if (!deck) return;
+                let pool = [...deck.cards];
+                if (onlyDue) {
+                    const due = pool.filter(c => (c.nextReview || 0) <= Date.now());
+                    if (due.length > 0) {
+                        pool = due;
+                    } else {
+                        ui.toast('No cards due right now — reviewing all cards instead.', 'info');
+                        onlyDue = false;
+                    }
+                }
+                if (!pool.length) {
+                    ui.toast('Add some cards to this deck first!', 'error');
+                    return;
+                }
+                if (this.state.shuffled) {
+                    pool.sort(() => Math.random() - 0.5);
+                }
+                this.state.onlyDue = onlyDue;
+                this.state.studyQueue = pool;
+                this.state.studyIndex = 0;
+                this.state.isFlipped = false;
+                this.state.showHint = false;
+                this.state.view = 'flip';
+                this.render();
+            },
+
+            toggleShuffle() {
+                this.state.shuffled = !this.state.shuffled;
+                this.state.studyQueue.sort(() => Math.random() - 0.5);
+                this.state.studyIndex = 0;
+                this.state.isFlipped = false;
+                this.state.showHint = false;
+                this.render();
+            },
+
+            flipCard() {
+                soundFX.flip();
+                this.state.isFlipped = !this.state.isFlipped;
+                this.render();
+            },
+
+            toggleHint() {
+                this.state.showHint = !this.state.showHint;
+                this.render();
+            },
+
+            prevStudyCard() {
+                if (this.state.studyIndex > 0) {
+                    this.state.studyIndex -= 1;
+                    this.state.isFlipped = false;
+                    this.state.showHint = false;
+                    this.render();
+                }
+            },
+
+            nextStudyCard() {
+                if (this.state.studyIndex + 1 < this.state.studyQueue.length) {
+                    this.state.studyIndex += 1;
+                    this.state.isFlipped = false;
+                    this.state.showHint = false;
+                    this.render();
+                } else {
+                    ui.toast('Study session complete!', 'success');
+                    this.navigate('deck');
+                }
+            },
+
+            rateCardSM2(rating) {
+                const deck = this.getActiveDeck();
+                const queueCard = this.state.studyQueue[this.state.studyIndex];
+                if (!deck || !queueCard) return;
+
+                const deckCard = deck.cards.find(c => c.id === queueCard.id);
+                if (deckCard) {
+                    const updated = sm2.calculate(deckCard, rating);
+                    Object.assign(deckCard, updated);
+                }
+
+                this.awardXP(rating === 1 ? 5 : rating * 5);
+
+                if (rating === 1) {
+                    // Re-queue card later in current session
+                    this.state.studyQueue.push({ ...queueCard });
+                }
+
+                if (this.state.studyIndex + 1 < this.state.studyQueue.length) {
+                    this.state.studyIndex += 1;
+                    this.state.isFlipped = false;
+                    this.state.showHint = false;
+                    this.render();
+                } else {
+                    soundFX.chime();
+                    ui.toast('Session finished! Great work.', 'success');
+                    this.navigate('deck');
+                }
+            },
+
+            startWriteStudy() {
+                const deck = this.getActiveDeck();
+                if (!deck || !deck.cards.length) {
+                    ui.toast('Add cards to this deck to play Write Mode.', 'error');
+                    return;
+                }
+                const queue = [...deck.cards].sort(() => Math.random() - 0.5);
+                this.state.studyQueue = queue;
+                this.state.studyIndex = 0;
+                this.state.writeUserAnswer = '';
+                this.state.writeSubmitted = false;
+                this.state.writeSimilarity = 0;
+                this.state.writeCorrectCount = 0;
+                this.state.view = 'write';
+                this.render();
+                setTimeout(() => {
+                    const input = document.getElementById('write-answer-input');
+                    if (input) input.focus();
+                }, 50);
+            },
+
+            submitWriteAnswer(e) {
+                if (e) e.preventDefault();
+                const card = this.state.studyQueue[this.state.studyIndex];
+                if (!card) return;
+
+                if (!this.state.writeSubmitted) {
+                    const input = document.getElementById('write-answer-input');
+                    const answer = input ? input.value : '';
+                    const sim = calculateSimilarity(answer, card.back);
+                    this.state.writeUserAnswer = answer;
+                    this.state.writeSimilarity = sim;
+                    this.state.writeSubmitted = true;
+
+                    if (sim >= 0.78) {
+                        this.state.writeCorrectCount += 1;
+                        soundFX.success();
+                        this.awardXP(15);
+                    } else {
+                        soundFX.error();
+                    }
+                    this.render();
+                } else {
+                    if (this.state.studyIndex + 1 < this.state.studyQueue.length) {
+                        this.state.studyIndex += 1;
+                        this.state.writeUserAnswer = '';
+                        this.state.writeSubmitted = false;
+                        this.state.writeSimilarity = 0;
+                        this.render();
+                        setTimeout(() => {
+                            const input = document.getElementById('write-answer-input');
+                            if (input) input.focus();
+                        }, 50);
+                    } else {
+                        ui.toast(`Write session finished! Score: ${this.state.writeCorrectCount}/${this.state.studyQueue.length}`, 'success');
+                        this.navigate('deck');
+                    }
+                }
+            },
+
+            overrideWriteCorrect() {
+                this.state.writeSimilarity = 1.0;
+                this.state.writeCorrectCount += 1;
+                soundFX.success();
+                this.awardXP(10);
+                this.render();
+            },
+
+            stopMatchTimer() {
+                const ms = this.state.matchState;
+                ms.running = false;
+                if (ms.rafId) {
+                    cancelAnimationFrame(ms.rafId);
+                    ms.rafId = null;
+                }
+            },
+
+            startMatchTimerLoop() {
+                const ms = this.state.matchState;
+                this.stopMatchTimer();
+                ms.startTime = performance.now();
+                ms.penaltyMs = 0;
+                ms.elapsedSeconds = '0.0';
+                ms.running = true;
+
+                const tick = (now) => {
+                    if (!ms.running) return;
+                    const totalMs = Math.max(0, (now - ms.startTime) + ms.penaltyMs);
+                    ms.elapsedSeconds = (totalMs / 1000).toFixed(1);
+                    const disp = document.getElementById('match-timer-display');
+                    if (disp) disp.textContent = `${ms.elapsedSeconds}s`;
+                    ms.rafId = requestAnimationFrame(tick);
+                };
+                ms.rafId = requestAnimationFrame(tick);
+            },
+
+            startSpeedMatch() {
+                const deck = this.getActiveDeck();
+                if (!deck || deck.cards.length < 2) {
+                    ui.toast('Need at least 2 cards in a deck to play Speed Match.', 'error');
+                    return;
+                }
+
+                const chosenCards = [...deck.cards].sort(() => Math.random() - 0.5).slice(0, 6);
+                const tiles = [];
+                chosenCards.forEach((card, idx) => {
+                    const pairId = card.id || `pair-${idx}`;
+                    tiles.push({ uid: `${pairId}-front`, pairId, side: 'front', text: card.front });
+                    tiles.push({ uid: `${pairId}-back`, pairId, side: 'back', text: card.back });
+                });
+                tiles.sort(() => Math.random() - 0.5);
+
+                this.state.matchState = {
+                    tiles,
+                    selected: null,
+                    matchedIds: new Set(),
+                    combo: 0,
+                    mistakes: 0,
+                    elapsedSeconds: '0.0',
+                    penaltyMs: 0,
+                    startTime: 0,
+                    rafId: null,
+                    running: false
+                };
+                this.state.view = 'match';
+                this.render();
+                this.startMatchTimerLoop();
+            },
+
+            handleTileClick(uid) {
+                const ms = this.state.matchState;
+                const tile = ms.tiles.find(t => t.uid === uid);
+                if (!tile || ms.matchedIds.has(tile.pairId)) return;
+
+                if (!ms.selected) {
+                    ms.selected = tile;
+                    soundFX.flip();
+                    this.render();
+                    return;
+                }
+
+                if (ms.selected.uid === tile.uid) {
+                    ms.selected = null;
+                    this.render();
+                    return;
+                }
+
+                const first = ms.selected;
+                ms.selected = null;
+
+                if (first.pairId === tile.pairId && first.side !== tile.side) {
+                    ms.matchedIds.add(tile.pairId);
+                    ms.combo += 1;
+                    soundFX.success();
+                    this.awardXP(10 + (ms.combo - 1) * 2);
+
+                    if (ms.matchedIds.size === ms.tiles.length / 2) {
+                        this.stopMatchTimer();
+                        const finalTime = parseFloat(ms.elapsedSeconds);
+                        const deck = this.getActiveDeck();
+                        if (deck && (!deck.bestMatchTime || finalTime < deck.bestMatchTime)) {
+                            deck.bestMatchTime = finalTime;
+                            this.saveStorage();
+                        }
+                        if (typeof confetti === 'function') {
+                            confetti({ particleCount: 55, spread: 60, origin: { y: 0.6 } });
+                        }
+                    }
+                    this.render();
+                } else {
+                    ms.combo = 0;
+                    ms.mistakes += 1;
+                    ms.penaltyMs += 1500;
+                    soundFX.error();
+
+                    const pill = document.getElementById('match-timer-pill');
+                    if (pill) {
+                        pill.classList.add('bg-rose-500', 'text-white');
+                        setTimeout(() => pill.classList.remove('bg-rose-500', 'text-white'), 350);
+                    }
+
+                    const elA = document.getElementById(`tile-${first.uid}`);
+                    const elB = document.getElementById(`tile-${tile.uid}`);
+                    if (elA) elA.classList.add('animate-shake', 'border-rose-500');
+                    if (elB) elB.classList.add('animate-shake', 'border-rose-500');
+
+                    setTimeout(() => {
+                        this.render();
+                    }, 350);
+                }
+            },
+
+            render() {
+                const main = document.getElementById('app-main');
+                if (!main) return;
+
+                if (this.state.view === 'deck') {
+                    main.innerHTML = this.renderDeckView();
+                } else if (this.state.view === 'flip') {
+                    main.innerHTML = this.renderFlipView();
+                } else if (this.state.view === 'write') {
+                    main.innerHTML = this.renderWriteView();
+                } else if (this.state.view === 'match') {
+                    main.innerHTML = this.renderMatchView();
+                } else {
+                    main.innerHTML = this.renderDashboard();
+                }
+
+                lucide.createIcons();
+            },
+
+            renderDashboard() {
+                const q = this.state.searchQuery;
+                const filteredDecks = q
+                    ? this.state.decks.filter(d =>
+                        d.title.toLowerCase().includes(q) ||
+                        (d.description || '').toLowerCase().includes(q) ||
+                        (d.cards || []).some(c =>
+                            c.front.toLowerCase().includes(q) ||
+                            c.back.toLowerCase().includes(q) ||
+                            (c.tags || []).some(t => t.toLowerCase().includes(q))
+                        )
+                    )
+                    : this.state.decks;
+
+                const allCards = this.state.decks.flatMap(d => d.cards || []);
+                const totalCards = allCards.length;
+                const masteredCards = allCards.filter(c => c.status === 'mastered').length;
+                const dueCards = allCards.filter(c => (c.nextReview || 0) <= Date.now()).length;
+                const goalPct = Math.min(100, Math.round((this.state.stats.reviewedToday / Math.max(1, this.state.stats.dailyGoal)) * 100));
+
+                return `
+                    <!-- Hero / Daily Study Goal Banner -->
+                    <div class="mb-8 grid grid-cols-1 lg:grid-cols-3 gap-4">
+                        <div class="lg:col-span-2 bg-gradient-to-br from-brand-600 via-indigo-600 to-purple-700 rounded-2xl p-6 text-white shadow-lg shadow-brand-500/15 flex flex-col justify-between relative overflow-hidden">
+                            <div class="relative z-10">
+                                <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-xs font-semibold mb-3 backdrop-blur-sm">
+                                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                    <span>with stuff i copied from anki</span>
+                                </div>
+                                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-1.5">free quizlet, but worse</h1>
+                                <p class="text-indigo-100 text-sm max-w-xl">
+                                    You have <strong class="text-white underline decoration-amber-300 decoration-2">${dueCards} cards due</strong> for review across ${this.state.decks.length} decks. Keep your ${this.state.stats.streak}-day streak alive!
+                                </p>
+                            </div>
+                            <div class="relative z-10 mt-5 flex flex-wrap items-center gap-3">
+                                <button onclick="app.openCreateDeckModal()" class="px-4 py-2.5 rounded-xl bg-white text-brand-700 hover:bg-indigo-50 font-bold text-sm shadow-sm flex items-center gap-2 transition">
+                                    <i data-lucide="plus" class="w-4 h-4"></i>
+                                    <span>Create New Deck</span>
+                                </button>
+                                ${dueCards > 0 ? `
+                                <button onclick="app.studyAllDue()" class="px-4 py-2.5 rounded-xl bg-indigo-500/40 hover:bg-indigo-500/60 border border-white/25 text-white font-semibold text-sm flex items-center gap-2 transition">
+                                    <i data-lucide="zap" class="w-4 h-4 text-amber-300"></i>
+                                    <span>Review Due Cards (${dueCards})</span>
+                                </button>` : ''}
+                            </div>
+                            <!-- Decorative background circle -->
+                            <div class="absolute -right-10 -bottom-12 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
+                        </div>
+
+                        <!-- Daily Goal & Mastery Card -->
+                        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-sm">
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Daily Review Goal</span>
+                                    <span class="text-xs font-bold text-brand-600 dark:text-brand-400">${this.state.stats.reviewedToday} / ${this.state.stats.dailyGoal} cards</span>
+                                </div>
+                                <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-4">
+                                    <div class="h-full bg-gradient-to-r from-brand-500 to-emerald-500 rounded-full transition-all duration-500" style="width: ${goalPct}%"></div>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
+                                <div>
+                                    <div class="text-lg font-extrabold text-slate-800 dark:text-white">${totalCards}</div>
+                                    <div class="text-[11px] text-slate-500">Total Cards</div>
+                                </div>
+                                <div>
+                                    <div class="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">${masteredCards}</div>
+                                    <div class="text-[11px] text-slate-500">Mastered</div>
+                                </div>
+                                <div>
+                                    <div class="text-lg font-extrabold text-amber-500">${dueCards}</div>
+                                    <div class="text-[11px] text-slate-500">Due Now</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Search Bar -->
+                    <div class="md:hidden mb-5 relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none"></i>
+                        <input type="text" value="${this.state.searchQuery}" placeholder="Search decks or cards..." 
+                            oninput="app.handleGlobalSearch(this.value)"
+                            class="w-full pl-10 pr-4 py-2 text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-brand-500 focus:outline-none">
+                    </div>
+
+                    <!-- Section Header -->
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-bold flex items-center gap-2">
+                            <span>Your Study Decks</span>
+                            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${filteredDecks.length}</span>
+                        </h2>
+                        ${q ? `<button onclick="app.clearSearch()" class="text-xs text-brand-600 dark:text-brand-400 font-semibold hover:underline">Clear search filter</button>` : ''}
+                    </div>
+
+                    <!-- Decks Grid -->
+                    ${filteredDecks.length === 0 ? `
+                        <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-12 text-center">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3 text-slate-400">
+                                <i data-lucide="folder-open" class="w-6 h-6"></i>
+                            </div>
+                            <h3 class="font-bold text-base mb-1">No decks found</h3>
+                            <p class="text-sm text-slate-500 mb-4">Try a different search query or create a brand new flashcard deck.</p>
+                            <button onclick="app.openCreateDeckModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-semibold">Create Deck</button>
+                        </div>
+                    ` : `
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                            ${filteredDecks.map(deck => {
+                                const c = ui.getColorClasses(deck.color);
+                                const total = deck.cards.length;
+                                const mastered = deck.cards.filter(card => card.status === 'mastered').length;
+                                const due = deck.cards.filter(card => (card.nextReview || 0) <= Date.now()).length;
+                                const masteryPct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+
+                                return `
+                                <div onclick="app.navigate('deck', '${deck.id}')" class="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-400 dark:hover:border-brand-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
+                                    <div>
+                                        <div class="flex items-start justify-between gap-3 mb-3">
+                                            <div class="flex items-center gap-2.5">
+                                                <div class="w-11 h-11 rounded-xl ${c.bg} ${c.border} border flex items-center justify-center text-2xl shrink-0">
+                                                    ${deck.icon}
+                                                </div>
+                                                ${deck.isBuiltIn ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">Built-in</span>` : ''}
+                                            </div>
+                                            ${deck.isBuiltIn ? '' : `
+                                            <div class="flex items-center gap-1 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <button onclick="app.openEditDeckModal('${deck.id}', event)" title="Edit Deck" class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-800">
+                                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                                </button>
+                                                <button onclick="app.deleteDeck('${deck.id}', event)" title="Delete Deck" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800">
+                                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                                </button>
+                                            </div>`}
+                                        </div>
+                                        <h3 class="font-bold text-base text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors mb-1 line-clamp-1">${deck.title}</h3>
+                                        <p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mb-4 min-h-[2rem]">${deck.description}</p>
+                                    </div>
+
+                                    <div>
+                                        <div class="flex items-center justify-between text-xs mb-1.5">
+                                            <span class="font-medium text-slate-600 dark:text-slate-300">${total} ${total === 1 ? 'card' : 'cards'}</span>
+                                            <div class="flex items-center gap-2">
+                                                ${due > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">${due} due</span>` : ''}
+                                                <span class="font-bold ${c.text}">${masteryPct}% mastered</span>
+                                            </div>
+                                        </div>
+                                        <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                            <div class="h-full ${c.bar} rounded-full transition-all duration-300" style="width: ${masteryPct}%"></div>
+                                        </div>
+                                    </div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    `}
+                `;
+            },
+
+            studyAllDue() {
+                // Find first deck with due cards and launch study session
+                const deckWithDue = this.state.decks.find(d => d.cards.some(c => (c.nextReview || 0) <= Date.now()));
+                if (deckWithDue) {
+                    this.state.activeDeckId = deckWithDue.id;
+                    this.startFlipStudy(true);
+                }
+            },
+
+            renderDeckView() {
+                const deck = this.getActiveDeck();
+                if (!deck) return this.renderDashboard();
+
+                const c = ui.getColorClasses(deck.color);
+                const dueCount = deck.cards.filter(card => (card.nextReview || 0) <= Date.now()).length;
+
+                // Filter cards by status & search query
+                let visibleCards = deck.cards;
+                if (this.state.cardFilter !== 'all') {
+                    visibleCards = visibleCards.filter(card => card.status === this.state.cardFilter);
+                }
+                if (this.state.searchQuery) {
+                    const q = this.state.searchQuery;
+                    visibleCards = visibleCards.filter(card =>
+                        card.front.toLowerCase().includes(q) ||
+                        card.back.toLowerCase().includes(q) ||
+                        (card.tags || []).some(t => t.includes(q))
+                    );
+                }
+
+                return `
+                    <!-- Breadcrumb & Top Actions -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+                        <button onclick="app.navigate('dashboard')" class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 transition">
+                            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                            <span>Back to Decks</span>
+                        </button>
+                        <div class="flex flex-wrap items-center gap-2">
+                            ${deck.isBuiltIn ? '' : `
+                            <button onclick="app.openBulkImportModal()" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-xs font-semibold flex items-center gap-1.5 transition">
+                                <i data-lucide="file-plus-2" class="w-3.5 h-3.5 text-brand-500"></i>
+                                <span>Bulk Import</span>
+                            </button>`}
+                            <button onclick="app.exportDeckJSON()" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-xs font-semibold flex items-center gap-1.5 transition">
+                                <i data-lucide="download" class="w-3.5 h-3.5 text-slate-500"></i>
+                                <span>Export JSON</span>
+                            </button>
+                            ${deck.isBuiltIn ? '' : `
+                            <button onclick="app.openEditDeckModal('${deck.id}')" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-xs font-semibold flex items-center gap-1.5 transition">
+                                <i data-lucide="settings" class="w-3.5 h-3.5 text-slate-500"></i>
+                                <span>Edit Deck</span>
+                            </button>`}
+                        </div>
+                    </div>
+
+                    <!-- Deck Header Card -->
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 mb-6 shadow-sm">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                            <div class="flex items-start gap-4">
+                                <div class="w-14 h-14 rounded-2xl ${c.bg} ${c.border} border flex items-center justify-center text-3xl shrink-0">
+                                    ${deck.icon}
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <h1 class="text-2xl font-extrabold tracking-tight">${deck.title}</h1>
+                                        ${deck.isBuiltIn ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">Built-in Set</span>` : ''}
+                                        ${deck.bestMatchTime ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300 flex items-center gap-1"><i data-lucide="trophy" class="w-3 h-3"></i> Best Match: ${Number(deck.bestMatchTime).toFixed(1)}s</span>` : ''}
+                                    </div>
+                                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">${deck.description}</p>
+                                </div>
+                            </div>
+                            ${deck.isBuiltIn ? `
+                            <span class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold flex items-center gap-1.5 shrink-0">
+                                <i data-lucide="code-2" class="w-4 h-4 text-cyan-500"></i>
+                                <span>Hardcoded in index.html</span>
+                            </span>
+                            ` : `
+                            <button onclick="app.openAddCardModal()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-md shadow-brand-500/20 flex items-center justify-center gap-2 shrink-0 transition">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                <span>Add Card</span>
+                            </button>`}
+                        </div>
+
+                        <!-- 4 Study Mode Launchers -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                            <button onclick="app.startFlipStudy(true)" class="p-3.5 rounded-xl bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/50 dark:hover:bg-brand-900/60 border border-brand-200 dark:border-brand-800/70 text-left transition group">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="p-1.5 rounded-lg bg-brand-600 text-white"><i data-lucide="brain" class="w-4 h-4"></i></span>
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-200/70 dark:bg-brand-900 text-brand-800 dark:text-brand-200">${dueCount} Due</span>
+                                </div>
+                                <div class="font-bold text-sm text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400">Spaced Review</div>
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">SM-2 interval scheduling</div>
+                            </button>
+
+                            <button onclick="app.startFlipStudy(false)" class="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-left transition group">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="p-1.5 rounded-lg bg-indigo-500 text-white"><i data-lucide="flip-horizontal" class="w-4 h-4"></i></span>
+                                    <span class="text-[11px] font-semibold text-slate-400">${deck.cards.length} Cards</span>
+                                </div>
+                                <div class="font-bold text-sm text-slate-900 dark:text-white group-hover:text-indigo-500">Classic Flashcards</div>
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">3D flip, audio & hints</div>
+                            </button>
+
+                            <button onclick="app.startWriteStudy()" class="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-left transition group">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="p-1.5 rounded-lg bg-emerald-500 text-white"><i data-lucide="keyboard" class="w-4 h-4"></i></span>
+                                    <span class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Active Recall</span>
+                                </div>
+                                <div class="font-bold text-sm text-slate-900 dark:text-white group-hover:text-emerald-500">Write & Type</div>
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">Smart typo-tolerant grading</div>
+                            </button>
+
+                            <button onclick="app.startSpeedMatch()" class="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-left transition group">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="p-1.5 rounded-lg bg-amber-500 text-white"><i data-lucide="zap" class="w-4 h-4"></i></span>
+                                    <span class="text-[11px] font-semibold text-amber-600 dark:text-amber-400">Timed</span>
+                                </div>
+                                <div class="font-bold text-sm text-slate-900 dark:text-white group-hover:text-amber-500">Speed Match</div>
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">Race the clock pairing tiles</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Card Filter Bar -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div class="flex items-center gap-1.5 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+                            ${['all', 'new', 'learning', 'mastered'].map(status => `
+                                <button onclick="app.state.cardFilter = '${status}'; app.render();" 
+                                    class="px-3 py-1 rounded-lg text-xs font-semibold capitalize transition ${this.state.cardFilter === status ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                                    ${status}
+                                </button>
+                            `).join('')}
+                        </div>
+                        <span class="text-xs font-medium text-slate-500">Showing ${visibleCards.length} of ${deck.cards.length} cards</span>
+                    </div>
+
+                    <!-- Cards List -->
+                    ${visibleCards.length === 0 ? `
+                        <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-10 text-center">
+                            <p class="text-sm text-slate-500 mb-3">No flashcards match this filter yet.</p>
+                            <button onclick="app.openAddCardModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold">Add Your First Card</button>
+                        </div>
+                    ` : `
+                        <div class="space-y-3">
+                            ${visibleCards.map(card => {
+                                const statusColors = {
+                                    new: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                                    learning: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+                                    mastered: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                                };
+                                return `
+                                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-slate-300 dark:hover:border-slate-700 transition">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
+                                        <div class="sm:border-r border-slate-100 dark:border-slate-800 sm:pr-4">
+                                            <div class="flex items-center gap-2 mb-1">
+                                                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${statusColors[card.status || 'new']}">${card.status || 'new'}</span>
+                                                ${(card.tags || []).map(t => `<span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400">#${t}</span>`).join('')}
+                                            </div>
+                                            <div class="font-semibold text-sm text-slate-900 dark:text-white">${card.front}</div>
+                                        </div>
+                                        <div>
+                                            <div class="text-sm text-slate-600 dark:text-slate-300">${card.back}</div>
+                                            ${card.hint ? `<div class="text-xs text-slate-400 mt-1 flex items-center gap-1"><i data-lucide="lightbulb" class="w-3 h-3 text-amber-400"></i> ${card.hint}</div>` : ''}
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-1 self-end sm:self-center shrink-0">
+                                        <button onclick="speakText('${card.front.replace(/'/g, "\\'")}', event)" title="Pronounce Term" class="p-2 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-800">
+                                            <i data-lucide="volume-2" class="w-4 h-4"></i>
+                                        </button>
+                                        ${deck.isBuiltIn ? '' : `
+                                        <button onclick="app.openEditCardModal('${card.id}')" title="Edit Card" class="p-2 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-800">
+                                            <i data-lucide="pencil" class="w-4 h-4"></i>
+                                        </button>
+                                        <button onclick="app.deleteCard('${card.id}')" title="Delete Card" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800">
+                                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                        </button>`}
+                                    </div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    `}
+                `;
+            },
+
+            renderFlipView() {
+                const deck = this.getActiveDeck();
+                const card = this.state.studyQueue[this.state.studyIndex];
+                if (!deck || !card) return this.renderDeckView();
+
+                const total = this.state.studyQueue.length;
+                const current = this.state.studyIndex + 1;
+                const progressPct = Math.round((current / total) * 100);
+
+                return `
+                    <div class="max-w-3xl mx-auto">
+                        <!-- Top Study Controls -->
+                        <div class="flex items-center justify-between gap-3 mb-4">
+                            <button onclick="app.navigate('deck')" class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-brand-600">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                                <span>Exit Session</span>
+                            </button>
+                            <div class="text-xs font-bold text-slate-500">
+                                ${this.state.onlyDue ? 'Spaced Repetition' : 'Classic Flip'} • <span class="text-slate-900 dark:text-white">${current} / ${total}</span>
+                            </div>
+                            <button onclick="app.toggleShuffle()" class="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition ${this.state.shuffled ? 'bg-brand-600 text-white border-brand-600' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}">
+                                <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+                                <span>Shuffle</span>
+                            </button>
+                        </div>
+
+                        <!-- Progress Bar -->
+                        <div class="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mb-6">
+                            <div class="h-full bg-brand-600 rounded-full transition-all duration-300" style="width: ${progressPct}%"></div>
+                        </div>
+
+                        <!-- 3D Flip Card Container -->
+                        <div class="perspective-1000 w-full h-80 sm:h-96 cursor-pointer mb-6 select-none" onclick="app.flipCard()">
+                            <div class="relative w-full h-full transform-style-3d ${this.state.isFlipped ? 'rotate-y-180' : ''}">
+                                
+                                <!-- FRONT OF CARD -->
+                                <div class="absolute inset-0 backface-hidden bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-xl flex flex-col justify-between">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-bold uppercase tracking-widest text-slate-400">Term / Prompt</span>
+                                        <div class="flex items-center gap-2">
+                                            ${card.hint ? `
+                                            <button onclick="event.stopPropagation(); app.toggleHint();" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 hover:bg-amber-100 flex items-center gap-1">
+                                                <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i>
+                                                <span>Hint</span>
+                                            </button>` : ''}
+                                            <button onclick="speakText('${card.front.replace(/'/g, "\\'")}', event)" title="Listen" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-600">
+                                                <i data-lucide="volume-2" class="w-4 h-4"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="text-center my-auto px-2">
+                                        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 dark:text-white leading-snug">${card.front}</h2>
+                                        ${this.state.showHint && card.hint ? `
+                                            <div class="mt-4 inline-block px-3.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/70 border border-amber-200 dark:border-amber-800 text-xs font-medium text-amber-800 dark:text-amber-200">
+                                                💡 ${card.hint}
+                                            </div>
+                                        ` : ''}
+                                    </div>
+
+                                    <div class="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5">
+                                        <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                                        <span>Click card or press <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Space</kbd> to flip</span>
+                                    </div>
+                                </div>
+
+                                <!-- BACK OF CARD -->
+                                <div class="absolute inset-0 backface-hidden rotate-y-180 bg-gradient-to-br from-slate-900 to-indigo-950 dark:from-slate-800 dark:to-indigo-950 text-white border-2 border-brand-500/40 rounded-3xl p-6 sm:p-10 shadow-xl flex flex-col justify-between">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-bold uppercase tracking-widest text-indigo-300">Definition / Answer</span>
+                                        <button onclick="speakText('${card.back.replace(/'/g, "\\'")}', event)" title="Listen" class="p-2 rounded-xl bg-white/10 text-white hover:bg-white/20">
+                                            <i data-lucide="volume-2" class="w-4 h-4"></i>
+                                        </button>
+                                    </div>
+
+                                    <div class="text-center my-auto px-2">
+                                        <p class="text-xl sm:text-3xl font-bold leading-relaxed text-white">${card.back}</p>
+                                    </div>
+
+                                    <div class="text-center text-xs text-indigo-300/80">
+                                        Rate how well you recalled this card below
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Spaced Repetition SM-2 Rating Buttons (Shown when flipped) -->
+                        ${this.state.isFlipped ? `
+                            <div class="grid grid-cols-4 gap-2.5 sm:gap-3 mb-4">
+                                <button onclick="app.rateCardSM2(1)" class="p-3 rounded-2xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/70 border border-rose-200 dark:border-rose-800 text-center transition">
+                                    <div class="text-xs font-extrabold text-rose-600 dark:text-rose-400">1 • Again</div>
+                                    <div class="text-[11px] font-mono text-rose-500/80 mt-0.5">${sm2.previewInterval(card, 1)}</div>
+                                </button>
+                                <button onclick="app.rateCardSM2(2)" class="p-3 rounded-2xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/70 border border-amber-200 dark:border-amber-800 text-center transition">
+                                    <div class="text-xs font-extrabold text-amber-600 dark:text-amber-400">2 • Hard</div>
+                                    <div class="text-[11px] font-mono text-amber-500/80 mt-0.5">${sm2.previewInterval(card, 2)}</div>
+                                </button>
+                                <button onclick="app.rateCardSM2(3)" class="p-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 border border-emerald-200 dark:border-emerald-800 text-center transition">
+                                    <div class="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">3 • Good</div>
+                                    <div class="text-[11px] font-mono text-emerald-500/80 mt-0.5">${sm2.previewInterval(card, 3)}</div>
+                                </button>
+                                <button onclick="app.rateCardSM2(4)" class="p-3 rounded-2xl bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/60 dark:hover:bg-cyan-900/70 border border-cyan-200 dark:border-cyan-800 text-center transition">
+                                    <div class="text-xs font-extrabold text-cyan-600 dark:text-cyan-400">4 • Easy</div>
+                                    <div class="text-[11px] font-mono text-cyan-500/80 mt-0.5">${sm2.previewInterval(card, 4)}</div>
+                                </button>
+                            </div>
+                        ` : `
+                            <div class="flex items-center justify-between gap-3">
+                                <button onclick="app.prevStudyCard()" ${this.state.studyIndex === 0 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-semibold disabled:opacity-40 flex items-center gap-1.5">
+                                    <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                                    <span>Previous</span>
+                                </button>
+                                <button onclick="app.flipCard()" class="px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-md">
+                                    Show Answer
+                                </button>
+                                <button onclick="app.nextStudyCard()" class="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-semibold flex items-center gap-1.5">
+                                    <span>Skip</span>
+                                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        `}
+                    </div>
+                `;
+            },
+
+            renderWriteView() {
+                const deck = this.getActiveDeck();
+                const card = this.state.studyQueue[this.state.studyIndex];
+                if (!deck || !card) return this.renderDeckView();
+
+                const total = this.state.studyQueue.length;
+                const current = this.state.studyIndex + 1;
+                const isCorrect = this.state.writeSimilarity >= 0.78;
+
+                return `
+                    <div class="max-w-2xl mx-auto">
+                        <div class="flex items-center justify-between mb-4">
+                            <button onclick="app.navigate('deck')" class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-brand-600">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                                <span>Exit Write Mode</span>
+                            </button>
+                            <div class="text-xs font-bold text-slate-500">
+                                Question <span class="text-slate-900 dark:text-white">${current} / ${total}</span> • Score: <span class="text-emerald-600">${this.state.writeCorrectCount}</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-lg">
+                            <span class="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">Type the definition for:</span>
+                            <h2 class="text-2xl sm:text-3xl font-extrabold mt-2 mb-6">${card.front}</h2>
+
+                            <form onsubmit="app.submitWriteAnswer(event)" class="space-y-4">
+                                <div>
+                                    <input type="text" id="write-answer-input" autocomplete="off"
+                                        ${this.state.writeSubmitted ? 'disabled' : ''}
+                                        value="${this.state.writeUserAnswer.replace(/"/g, '&quot;')}"
+                                        placeholder="Type your answer here..."
+                                        class="w-full px-4 py-3.5 rounded-2xl text-base bg-slate-50 dark:bg-slate-800 border-2 ${
+                                            !this.state.writeSubmitted ? 'border-slate-300 dark:border-slate-700 focus:border-brand-500' :
+                                            (isCorrect ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30' : 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/30')
+                                        } focus:outline-none transition">
+                                </div>
+
+                                ${this.state.writeSubmitted ? `
+                                    <div class="p-4 rounded-2xl ${isCorrect ? 'bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800' : 'bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800'}">
+                                        <div class="flex items-center justify-between mb-1">
+                                            <span class="font-bold text-sm ${isCorrect ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}">
+                                                ${isCorrect ? (this.state.writeSimilarity === 1 ? '✓ Exact Match!' : '✓ Close Enough! (Typo Tolerance)') : '✕ Not Quite'}
+                                            </span>
+                                            ${!isCorrect ? `
+                                                <button type="button" onclick="app.overrideWriteCorrect()" class="text-xs font-bold underline text-slate-600 dark:text-slate-300 hover:text-emerald-600">
+                                                    Override: I was right
+                                                </button>
+                                            ` : ''}
+                                        </div>
+                                        <div class="text-xs text-slate-500 dark:text-slate-400 mt-2">Correct Answer:</div>
+                                        <div class="text-sm font-semibold text-slate-900 dark:text-white mt-0.5">${card.back}</div>
+                                    </div>
+                                    <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-md">
+                                        Continue (Press Enter)
+                                    </button>
+                                ` : `
+                                    <div class="flex items-center justify-between gap-3">
+                                        <button type="button" onclick="app.submitWriteAnswer()" class="text-xs font-semibold text-slate-400 hover:text-slate-600">Don't know</button>
+                                        <button type="submit" class="px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-md">
+                                            Check Answer
+                                        </button>
+                                    </div>
+                                `}
+                            </form>
+                        </div>
+                    </div>
+                `;
+            },
+
+            renderMatchView() {
+                const deck = this.getActiveDeck();
+                if (!deck) return this.renderDeckView();
+                const ms = this.state.matchState;
+                const allMatched = ms.matchedIds.size === (ms.tiles.length / 2);
+
+                return `
+                    <div class="max-w-4xl mx-auto">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                            <button onclick="app.navigate('deck')" class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-brand-600">
+                                <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                                <span>Exit Game</span>
+                            </button>
+                            <div class="flex items-center gap-3">
+                                <div id="match-timer-pill" class="px-3.5 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-mono font-bold text-sm flex items-center gap-1.5 transition-colors">
+                                    <i data-lucide="timer" class="w-4 h-4"></i>
+                                    <span id="match-timer-display">${ms.elapsedSeconds}s</span>
+                                </div>
+                                <div class="px-3 py-1.5 rounded-xl bg-brand-100 dark:bg-brand-950 text-brand-700 dark:text-brand-300 font-bold text-xs">
+                                    Combo ${ms.combo}x
+                                </div>
+                            </div>
+                        </div>
+
+                        ${allMatched ? `
+                            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-10 text-center shadow-xl">
+                                <div class="w-16 h-16 rounded-2xl bg-amber-100 dark:bg-amber-950 text-amber-500 flex items-center justify-center mx-auto mb-4">
+                                    <i data-lucide="trophy" class="w-8 h-8"></i>
+                                </div>
+                                <h2 class="text-2xl font-extrabold mb-1">Board Cleared!</h2>
+                                <p class="text-slate-500 text-sm mb-2">You matched all pairs in <strong class="text-slate-900 dark:text-white">${ms.elapsedSeconds} seconds</strong>${ms.mistakes > 0 ? ` (includes +${(ms.mistakes * 1.5).toFixed(1)}s mismatch penalty)` : ''}.</p>
+                                ${deck.bestMatchTime ? `<p class="text-xs font-bold text-amber-600 dark:text-amber-400 mb-6">Personal Best: ${Number(deck.bestMatchTime).toFixed(1)}s</p>` : '<div class="mb-6"></div>'}
+                                <div class="flex justify-center gap-3">
+                                    <button onclick="app.startSpeedMatch()" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm">Play Again</button>
+                                    <button onclick="app.navigate('deck')" class="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold text-sm">Back to Deck</button>
+                                </div>
+                            </div>
+                        ` : `
+                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                                ${ms.tiles.map(tile => {
+                                    const isMatched = ms.matchedIds.has(tile.pairId);
+                                    const isSelected = ms.selected && ms.selected.uid === tile.uid;
+
+                                    if (isMatched) {
+                                        return `<div class="h-28 sm:h-32 rounded-2xl border border-dashed border-emerald-300/40 dark:border-emerald-800/30 bg-emerald-50/20 dark:bg-emerald-950/10 flex items-center justify-center text-emerald-500/40 transition-all"><i data-lucide="check" class="w-6 h-6"></i></div>`;
+                                    }
+
+                                    return `
+                                        <button id="tile-${tile.uid}" onclick="app.handleTileClick('${tile.uid}')"
+                                            class="h-28 sm:h-32 p-3.5 rounded-2xl border-2 text-xs sm:text-sm font-semibold flex items-center justify-center text-center transition-all shadow-sm overflow-y-auto ${
+                                                isSelected
+                                                ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/70 text-brand-700 dark:text-brand-200 scale-[1.02] shadow-md'
+                                                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-300 dark:hover:border-slate-700'
+                                            }">
+                                            <span class="line-clamp-4">${tile.text}</span>
+                                        </button>
+                                    `;
+                                }).join('')}
+                            </div>
+                        `}
+                    </div>
+                `;
+            }
+        };
+
+        // Boot application on DOM ready
+        window.addEventListener('DOMContentLoaded', () => {
+            app.init();
+        });
+    </script>
+</body>
+</html>
